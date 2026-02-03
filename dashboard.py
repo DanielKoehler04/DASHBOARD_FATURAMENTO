@@ -3,6 +3,7 @@ import streamlit as st
 import plotly.graph_objects as go
 import plotly.express as px
 import datetime as dt
+import numpy as np
 
 st.set_page_config(page_title="Dashboard Faturamento", layout="wide")
 st.title("Dashboard Faturamento")
@@ -121,18 +122,18 @@ try:
 except:
     atg_diario = 100
 
-color_text = "#139c0e"
+color_text = "#5dfc57"
 seta = "⬆"
 
 if atg_diario < 100:
-    color_text = "#eb0915"
+    color_text = "#ff4851"
     seta = "⬇"
 
-color_text_acum = "#139c0e"
+color_text_acum = "#5dfc57"
 seta_acum = "⬆"
 
 if atg_acum < 100:
-    color_text_acum = "#eb0915"
+    color_text_acum = "#ff4851"
     seta_acum = "⬇"
 
 atg_diario = str(f"{atg_diario:.2f}").replace(".", ",")
@@ -150,6 +151,7 @@ st.markdown(f"""
             padding:20px;
             border:solid 1px #323332;
             border-radius: 20px;
+            overflow:scroll;
         }}
         .row2{{
             display: grid;
@@ -160,6 +162,7 @@ st.markdown(f"""
             padding:20px;
             border:solid 1px #323332;
             border-radius: 20px;
+            overflow:scroll;
         }}
         .card{{
             min-width: 175px;
@@ -176,11 +179,11 @@ st.markdown(f"""
             
         }}
         .mt{{
-            color:#a8079b;
+            color:#e683fc;
             font-weight: 600;
         }}
         .mt-prd{{
-            color: #431ced;
+            color: #b0ceff;
             font-weight: 600
         }}
         .fat{{
@@ -200,6 +203,11 @@ st.markdown(f"""
         }}
         .acum{{
             color: {color_text_acum}
+        }}
+        @media (max-width:500px){{
+            .card{{
+                min-width: 250px;
+            }}
         }}
     </style>
 """, unsafe_allow_html=True)
@@ -304,7 +312,8 @@ fig.update_layout(
         x=0.5,                # centraliza
         xanchor="center",
         yanchor="bottom"
-    )
+    ),
+     dragmode=False
 )
 fig.update_xaxes(
     tickangle=90,
@@ -313,8 +322,13 @@ fig.update_xaxes(
 fig.update_yaxes(
     tickprefix="R$ ",
     tickformat=",",
-    tickfont=dict(size=16)
+    tickfont=dict(size=16),
 )
+fig.update_traces(
+    line=dict(width=3),
+    marker=dict(size=6)
+)
+
 
 st.plotly_chart(fig, use_container_width=True)
 
@@ -373,7 +387,7 @@ fig_pie.update_layout(
     margin=dict(l=40, r=40, t=80, b=40)
 )
 
-col1.plotly_chart(fig_pie, use_container_width=True)
+#col1.plotly_chart(fig_pie, use_container_width=True)
 
 valor_cidade = (
     valor_cidade
@@ -431,7 +445,7 @@ fig3.update_yaxes(
  
 )
 
-col3.plotly_chart(fig3, use_container_width=True)
+#col3.plotly_chart(fig3, use_container_width=True)
 
 top = df_bar.sort_values("VALOR POR CIDADE", ascending=False)
 
@@ -442,3 +456,135 @@ outros = pd.DataFrame({
 })
 
 df_plot = pd.concat([top_n, outros])
+
+col4, col5= st.columns([4,3])
+
+
+
+df_base["VALOR_ATIVIDADE"] = valor_atividade
+
+q1 = df_base["VALOR_ATIVIDADE"].quantile(0.25)
+q3 = df_base["VALOR_ATIVIDADE"].quantile(0.75)
+iqr = q3 - q1
+
+limite = q3 + 1.5 * iqr
+
+df_base["VALOR_LIMITADO"] = np.where(
+    df_base["VALOR_ATIVIDADE"] > limite,
+    limite,
+    df_base["VALOR_ATIVIDADE"]
+)
+
+
+fig_bar = px.bar(
+    df_base,
+    x="VALOR_LIMITADO",
+    y="FATURAMENTO POR ATIVIDADE",
+    title="Faturamento Por atividade",
+    orientation='h'
+)
+fig_bar.update_traces(
+   textfont_size=16,
+   
+    hovertemplate=(
+        "<b>Atividade:</b> %{label}<br>"
+        "<b>Valor :</b> R$ %{value:,.2f}<br>"
+        "<b>Percentual :</b> %{percent}<br>"
+        "<extra></extra>"
+    ),
+    customdata=df_base["VALOR_ATIVIDADE"],
+    texttemplate="R$ %{customdata:,.2f}<br>",
+    textposition="outside",
+    cliponaxis=False,
+    insidetextanchor="start",
+    marker=dict(
+        color=colors,   # verde com transparência
+       
+    )
+)
+
+fig_bar.update_layout(
+    
+    height=400
+)
+
+fig_bar.update_xaxes(
+    title_text="",
+    tickprefix="R$ ",
+
+    gridcolor="rgba(200,200,200,0.3)",
+    range=[0, limite],
+    showticklabels=False
+    
+)
+
+fig_bar.update_yaxes(
+    title_text="",
+ 
+)
+
+col5.plotly_chart(fig_bar, use_container_width=True)
+
+df_base["VALOR_CIDADE"] = valor_cidade
+
+max_val = df_base["VALOR_CIDADE"].max()
+
+
+limite2 = df_base["VALOR_CIDADE"].quantile(0.9)
+
+
+# garante que o limite não fique muito próximo do máximo
+limite2 = min(limite2, max_val * 0.85)
+
+margem = limite2 * 0.2
+
+df_base["VALOR_LIMITADO_CIDADE"] = np.where(
+    df_base["VALOR_CIDADE"] > limite2,
+    limite2,
+    df_base["VALOR_CIDADE"]
+)
+
+fig_bar_cid = px.bar(
+    df_base,
+    x="VALOR_LIMITADO_CIDADE",
+    y="FATURAMENTO PERÍODO ATUAL CIDADE",
+    title="Faturamento por Cidade",
+    orientation='h'
+)
+fig_bar_cid.update_traces(
+   textfont_size=16,
+   hovertemplate=(
+        "<b>Atividade:</b> %{label}<br>"
+        "<b>Valor :</b> R$ %{value:,.2f}<br>"
+        "<b>Percentual :</b> %{percent}<br>"
+        "<extra></extra>"
+    ),
+    customdata=df_base["VALOR_CIDADE"],
+    texttemplate="R$ %{customdata:,.2f}",
+    textposition="outside",
+    cliponaxis=False,
+    insidetextanchor="start",
+    marker=dict(
+        color="DarkSlateGrey",   # verde com transparência
+    )
+)
+
+fig_bar_cid.update_xaxes(
+    title_text="",
+    tickprefix="R$ ",
+
+    gridcolor="rgba(200,200,200,0.3)",
+    range=[0, limite2+margem],
+    showticklabels=False
+    
+)
+fig_bar_cid.update_layout(
+    margin=dict(l=0)
+)
+
+fig_bar_cid.update_yaxes(
+    title_text="",
+    ticklabelposition="outside left"
+)
+
+col4.plotly_chart(fig_bar_cid, use_container_width=True)
